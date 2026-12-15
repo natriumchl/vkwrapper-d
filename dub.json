@@ -1,0 +1,29 @@
+{
+	"name": "vkwrapper-d",
+	"description": "A Vulkan wrapper library.",
+	"authors": [
+		"natriumchl"
+	],
+	"copyright": "Copyright © 2026, natriumchl",
+	"license": "Zlib",
+	"dependencies": {
+		"bindbc-glslang": "~>0.1.0",
+		"erupted": "~>3.0.1",
+		"bindbc-sdl": "~>2.4.4"
+	},
+	"versions": [
+		"SDL_3_4_2"
+	],
+	"lflags-linux": [
+		"-L$PACKAGE_DIR/libs",
+		"-rpath=$$ORIGIN/libs"
+	],
+	"lflags-osx": [
+		"-L$PACKAGE_DIR/libs",
+		"-rpath",
+		"@executable_path/libs"
+	],
+	"copyFiles-windows": [
+		"libs/*.dll"
+	]
+}

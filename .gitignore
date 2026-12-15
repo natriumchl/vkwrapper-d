@@ -1,0 +1,17 @@
+.dub
+docs.json
+__dummy.html
+docs/
+/vkwrapper-d
+vkwrapper-d.so
+vkwrapper-d.dylib
+vkwrapper-d.dll
+libvkwrapper-d.a
+vkwrapper-d.a
+vkwrapper-d.lib
+vkwrapper-d-test-*
+*.exe
+*.pdb
+*.o
+*.obj
+*.lst
