@@ -14,14 +14,31 @@
 	"versions": [
 		"SDL_3_4_2"
 	],
+	"preBuildCommands-linux": [
+		"g++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
+	],
+	"preBuildCommands-osx": [
+		"clang++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
+	],
+	"preBuildCommands-windows": [
+		"g++ -std=c++17 -O2 -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
+	],
 	"lflags-linux": [
 		"-L$PACKAGE_DIR/libs",
-		"-rpath=$$ORIGIN/libs"
+		"-rpath=$$ORIGIN/libs",
+		"$PACKAGE_DIR/vma_impl.o",
+		"-lstdc++"
 	],
 	"lflags-osx": [
 		"-L$PACKAGE_DIR/libs",
 		"-rpath",
-		"@executable_path/libs"
+		"@executable_path/libs",
+		"$PACKAGE_DIR/vma_impl.o",
+		"-lc++"
+	],
+	"lflags-windows": [
+		"$PACKAGE_DIR/vma_impl.o",
+		"-lstdc++"
 	],
 	"copyFiles-windows": [
 		"libs/*.dll"

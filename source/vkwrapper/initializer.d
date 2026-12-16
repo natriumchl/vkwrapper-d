@@ -5,8 +5,9 @@ import vkwrapper.duolib;
 
 import core.stdc.stdio;
 
-import vkwrapper.logger;
+import vkwrapper.console;
 import vkwrapper.global;
+
 
 bool vkwInitializeWindow() {
     return true;
@@ -392,3 +393,43 @@ VkwCreateDeviceReturn vkwCreateDevice(
     result.success = true;
     return result;
 }
+
+
+struct VkwInitializeVMAReturn {
+    bool success = false;
+    VmaAllocator allocator = null;
+    VkResult result = VK_ERROR_UNKNOWN;
+}
+
+VkwInitializeVMAReturn vkwInitializeVMA(
+    VkInstance instance,
+    VkPhysicalDevice physicalDevice,
+    VkDevice device,
+    uint vulkanApiVersion = VK_API_VERSION_1_4,
+    bool enableBufferDeviceAddress = false
+) {
+    VkwInitializeVMAReturn ret;
+
+    VmaAllocatorCreateInfo allocatorInfo;
+    allocatorInfo.flags = enableBufferDeviceAddress 
+        ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT 
+        : 0;
+    allocatorInfo.physicalDevice = physicalDevice;
+    allocatorInfo.device = device;
+    allocatorInfo.instance = instance;
+    allocatorInfo.vulkanApiVersion = vulkanApiVersion;
+
+    VmaVulkanFunctions vkFunctions;
+
+    allocatorInfo.pVulkanFunctions = &vkFunctions;
+
+    ret.result = vmaCreateAllocator(&allocatorInfo, &ret.allocator);
+    if (ret.result != VK_SUCCESS) {
+        printf("ERROR: Failed to create VMA allocator (VkResult: %d).\n", ret.result);
+        return ret;
+    }
+
+    ret.success = true;
+    return ret;
+}
+
