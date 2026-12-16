@@ -8,19 +8,19 @@ import core.stdc.stdio;
 import vkwrapper.logger;
 import vkwrapper.global;
 
+bool vkwInitializeWindow() {
+    return true;
+}
+
 struct VkwAppInfo {
     const(char*) applicationName = "Vk Wrapper Application";
     uint apiVersion;
 }
 
-bool vkwInitializeWindow() {
-    return true;
-}
-
 bool vkwCreateVkInstance(VkwAppInfo vkwAppInfo) {
     // The tutorial follower
     if (!loadGlobalLevelFunctions()) {
-        printf("ERROR: Failed to load Vulkan library or global functions.");
+        printf("ERROR: Failed to load Vulkan library or global functions.\n");
         return false;
     }
     VkApplicationInfo appInfo = {
@@ -60,7 +60,7 @@ bool vkwCreateVkInstance(VkwAppInfo vkwAppInfo) {
         ppEnabledExtensionNames: requestedExtensions.ptr
     };
 
-    if(vkCreateInstance(&instCreateInfo, null, &vkwVkInstance) != VK_SUCCESS) {
+    if (vkCreateInstance(&instCreateInfo, null, &vkwVkInstance) != VK_SUCCESS) {
         return false;
     }
 
@@ -69,16 +69,23 @@ bool vkwCreateVkInstance(VkwAppInfo vkwAppInfo) {
     return true;
 }
 
-bool vkwCreateWindowSurface(SDL_Window* window, out VkSurfaceKHR surface) {
+struct VkwCreateWindowSurfaceReturn {
+    bool success;
+    VkSurfaceKHR surface;
+}
+
+VkwCreateWindowSurfaceReturn vkwCreateWindowSurface(SDL_Window* window) {
+    VkwCreateWindowSurfaceReturn result;
     if (!SDL_Vulkan_CreateSurface(
             window,
             cast(sdl.vulkan.VkInstance) vkwVkInstance,
             null,
-            cast(sdl.vulkan.VkSurfaceKHR*) &surface)) {
+            cast(sdl.vulkan.VkSurfaceKHR*) &result.surface)) {
         printf("ERROR: Failed to create Vulkan window surface: %s\n", SDL_GetError());
-        return false;
+        return result;
     }
-    return true;
+    result.success = true;
+    return result;
 }
 
 VkPhysicalDevice[] vkwFindPhysicalDevice() {
@@ -109,12 +116,16 @@ VkPhysicalDevice[] vkwFindPhysicalDevice() {
     return selectedPhysicalDevices;
 }
 
-bool vkwFindGraphicsQueue(
-    VkPhysicalDevice passedPhysicalDevice, 
-    VkSurfaceKHR surface, 
-    out uint outGraphicsQueueIndex
+struct VkwFindGraphicsQueueReturn {
+    bool found;
+    uint queueFamilyIndex = uint.max;
+}
+
+VkwFindGraphicsQueueReturn vkwFindGraphicsQueue(
+    VkPhysicalDevice passedPhysicalDevice,
+    VkSurfaceKHR surface
 ) {
-    outGraphicsQueueIndex = uint.max;
+    VkwFindGraphicsQueueReturn result;
 
     uint queueFamilyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties2(passedPhysicalDevice, &queueFamilyCount, null);
@@ -131,54 +142,253 @@ bool vkwFindGraphicsQueue(
 
         const ref properties = prop.queueFamilyProperties;
 
-        if ((properties.queueFlags & VK_QUEUE_GRAPHICS_BIT) && 
-            res == VK_SUCCESS && 
+        if ((properties.queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
+            res == VK_SUCCESS &&
             hasPresentationSupport == VK_TRUE) {
-            
-            outGraphicsQueueIndex = cfi;
-            return true;
+            result.found = true;
+            result.queueFamilyIndex = cfi;
+            return result;
         }
     }
 
-    return false;
+    return result;
 }
 
-bool vkwCreateDevice(
-    VkPhysicalDevice pd, 
-    uint graphicsQueueFamilyIndex, 
-    out VkDevice outDevice, 
-    out VkQueue outGraphicsQueue
+enum VkwFeature {
+    // Vulkan 1.4 Core
+    pushDescriptor,
+    dynamicRenderingLocalRead,
+    hostImageCopy,
+    indexTypeUint8,
+    vertexAttributeInstanceRateDivisor,
+    maintenance5,
+    maintenance6,
+
+    // Vulkan 1.3 Core
+    dynamicRendering,
+    synchronization2,
+    maintenance4,
+
+    // Vulkan 1.2 Core & Bindless
+    timelineSemaphore,
+    bufferDeviceAddress,
+    scalarBlockLayout,
+    runtimeDescriptorArray,
+    descriptorBindingPartiallyBound,
+    descriptorBindingSampledImageUpdateAfterBind,
+    shaderSampledImageArrayNonUniformIndexing,
+
+    // Vulkan 1.1 Core
+    shaderDrawParameters,
+
+    // Vulkan 1.0 Core
+    samplerAnisotropy,
+    fillModeNonSolid,
+    multiDrawIndirect
+}
+
+struct VkwCreateDeviceReturn {
+    bool success;
+    VkDevice device;
+    VkQueue graphicsQueue;
+}
+
+VkwCreateDeviceReturn vkwCreateDevice(
+    VkPhysicalDevice pd,
+    uint graphicsQueueFamilyIndex,
+    VkwFeature[] vkwRequiredFeatures = [
+        VkwFeature.dynamicRendering,
+        VkwFeature.synchronization2,
+        VkwFeature.timelineSemaphore
+    ]
 ) {
-    // query supported features
-    VkPhysicalDeviceVulkan14Features supportedFeatures14 = {
-        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES,
-        pNext: null
+    VkwCreateDeviceReturn result;
+    VkPhysicalDeviceProperties pdProps;
+    vkGetPhysicalDeviceProperties(pd, &pdProps);
+    bool supportsVulkan14 = pdProps.apiVersion >= VK_API_VERSION_1_4;
+
+    // query supported features 
+    VkPhysicalDeviceVulkan14Features supported14 = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES
     };
-    VkPhysicalDeviceVulkan13Features supportedFeatures13 = {
+    VkPhysicalDeviceVulkan13Features supported13 = {
         sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
-        pNext: &supportedFeatures14
+        pNext: supportsVulkan14 ? &supported14 : null
     };
-    VkPhysicalDeviceVulkan12Features supportedFeatures12 = {
+    VkPhysicalDeviceVulkan12Features supported12 = {
         sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
-        pNext: &supportedFeatures13
+        pNext: &supported13
     };
-    VkPhysicalDeviceFeatures2 supportedFeatures = {
+    VkPhysicalDeviceVulkan11Features supported11 = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        pNext: &supported12
+    };
+    VkPhysicalDeviceFeatures2 supported = {
         sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-        pNext: &supportedFeatures12
+        pNext: &supported11
     };
 
-    VkBool32[] vkwRequiredFeatures = [    
-        supportedFeatures13.dynamicRendering,
-        supportedFeatures13.synchronization2,
-        supportedFeatures12.timelineSemaphore
+    vkGetPhysicalDeviceFeatures2(pd, &supported);
+
+    VkPhysicalDeviceVulkan14Features enabled14 = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES
+    };
+    VkPhysicalDeviceVulkan13Features enabled13 = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        pNext: supportsVulkan14 ? &enabled14 : null
+    };
+    VkPhysicalDeviceVulkan12Features enabled12 = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        pNext: &enabled13
+    };
+    VkPhysicalDeviceVulkan11Features enabled11 = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        pNext: &enabled12
+    };
+    VkPhysicalDeviceFeatures2 enabled = {
+        sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        pNext: &enabled11
+    };
+
+    // enable requested features (code gore)
+    foreach (feature; vkwRequiredFeatures) {
+        final switch (feature) {
+            // Vulkan 1.4
+            case VkwFeature.pushDescriptor:
+                if (!supportsVulkan14 || !supported14.pushDescriptor) return result;
+                enabled14.pushDescriptor = VK_TRUE;
+                break;
+            case VkwFeature.dynamicRenderingLocalRead:
+                if (!supportsVulkan14 || !supported14.dynamicRenderingLocalRead) return result;
+                enabled14.dynamicRenderingLocalRead = VK_TRUE;
+                break;
+            case VkwFeature.hostImageCopy:
+                if (!supportsVulkan14 || !supported14.hostImageCopy) return result;
+                enabled14.hostImageCopy = VK_TRUE;
+                break;
+            case VkwFeature.indexTypeUint8:
+                if (!supportsVulkan14 || !supported14.indexTypeUint8) return result;
+                enabled14.indexTypeUint8 = VK_TRUE;
+                break;
+            case VkwFeature.vertexAttributeInstanceRateDivisor:
+                if (!supportsVulkan14 || !supported14.vertexAttributeInstanceRateDivisor) return result;
+                enabled14.vertexAttributeInstanceRateDivisor = VK_TRUE;
+                break;
+            case VkwFeature.maintenance5:
+                if (!supportsVulkan14 || !supported14.maintenance5) return result;
+                enabled14.maintenance5 = VK_TRUE;
+                break;
+            case VkwFeature.maintenance6:
+                if (!supportsVulkan14 || !supported14.maintenance6) return result;
+                enabled14.maintenance6 = VK_TRUE;
+                break;
+
+            // Vulkan 1.3
+            case VkwFeature.dynamicRendering:
+                if (!supported13.dynamicRendering) return result;
+                enabled13.dynamicRendering = VK_TRUE;
+                break;
+            case VkwFeature.synchronization2:
+                if (!supported13.synchronization2) return result;
+                enabled13.synchronization2 = VK_TRUE;
+                break;
+            case VkwFeature.maintenance4:
+                if (!supported13.maintenance4) return result;
+                enabled13.maintenance4 = VK_TRUE;
+                break;
+
+            // Vulkan 1.2
+            case VkwFeature.timelineSemaphore:
+                if (!supported12.timelineSemaphore) return result;
+                enabled12.timelineSemaphore = VK_TRUE;
+                break;
+            case VkwFeature.bufferDeviceAddress:
+                if (!supported12.bufferDeviceAddress) return result;
+                enabled12.bufferDeviceAddress = VK_TRUE;
+                break;
+            case VkwFeature.scalarBlockLayout:
+                if (!supported12.scalarBlockLayout) return result;
+                enabled12.scalarBlockLayout = VK_TRUE;
+                break;
+            case VkwFeature.runtimeDescriptorArray:
+                if (!supported12.runtimeDescriptorArray) return result;
+                enabled12.runtimeDescriptorArray = VK_TRUE;
+                break;
+            case VkwFeature.descriptorBindingPartiallyBound:
+                if (!supported12.descriptorBindingPartiallyBound) return result;
+                enabled12.descriptorBindingPartiallyBound = VK_TRUE;
+                break;
+            case VkwFeature.descriptorBindingSampledImageUpdateAfterBind:
+                if (!supported12.descriptorBindingSampledImageUpdateAfterBind) return result;
+                enabled12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+                break;
+            case VkwFeature.shaderSampledImageArrayNonUniformIndexing:
+                if (!supported12.shaderSampledImageArrayNonUniformIndexing) return result;
+                enabled12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+                break;
+
+            // Vulkan 1.1
+            case VkwFeature.shaderDrawParameters:
+                if (!supported11.shaderDrawParameters) return result;
+                enabled11.shaderDrawParameters = VK_TRUE;
+                break;
+
+            // Vulkan 1.0
+            case VkwFeature.samplerAnisotropy:
+                if (!supported.features.samplerAnisotropy) return result;
+                enabled.features.samplerAnisotropy = VK_TRUE;
+                break;
+            case VkwFeature.fillModeNonSolid:
+                if (!supported.features.fillModeNonSolid) return result;
+                enabled.features.fillModeNonSolid = VK_TRUE;
+                break;
+            case VkwFeature.multiDrawIndirect:
+                if (!supported.features.multiDrawIndirect) return result;
+                enabled.features.multiDrawIndirect = VK_TRUE;
+                break;
+        }
+    }
+
+    // request queues
+    float queuePriority = 1.0f;
+    VkDeviceQueueCreateInfo queueCreateInfo = {
+        sType: VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+        queueFamilyIndex: graphicsQueueFamilyIndex,
+        queueCount: 1,
+        pQueuePriorities: &queuePriority
+    };
+
+    // device specific extensions
+    const(char*)[] deviceExtensions = [
+        VK_KHR_SWAPCHAIN_EXTENSION_NAME
     ];
 
-    foreach (feature; vkwRequiredFeatures) {
-        if (feature != VK_TRUE) {
-            printf("ERROR: Missing required features.\n");
-            return false;
-        }
+    // create info
+    VkDeviceCreateInfo deviceCreateInfo = {
+        sType: VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        pNext: &enabled,
+        queueCreateInfoCount: 1,
+        pQueueCreateInfos: &queueCreateInfo,
+        enabledExtensionCount: cast(uint) deviceExtensions.length,
+        ppEnabledExtensionNames: deviceExtensions.ptr
+    };
+
+    // we finally create the device
+    if (vkCreateDevice(pd, &deviceCreateInfo, null, &result.device) != VK_SUCCESS) {
+        printf("ERROR: Failed to create logical device.\n");
+        return result;
     }
 
-}
+    loadDeviceLevelFunctions(result.device);
+    // get the queue object!!!!
+    vkGetDeviceQueue(result.device, graphicsQueueFamilyIndex, 0, &result.graphicsQueue);
+    if(!result.graphicsQueue) {
+        printf("ERROR: Cannot get VkQueue");
+        result.device = null;
+        result.success = false;
+        return result;
+    }
 
+    result.success = true;
+    return result;
+}
