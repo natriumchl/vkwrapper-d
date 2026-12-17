@@ -15,13 +15,13 @@
 		"SDL_3_4_2"
 	],
 	"preBuildCommands-linux": [
-		"g++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
+		"g++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -I$PACKAGE_DIR/third_party/Vulkan-Headers/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
 	],
 	"preBuildCommands-osx": [
-		"clang++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
+		"clang++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -I$PACKAGE_DIR/third_party/Vulkan-Headers/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
 	],
 	"preBuildCommands-windows": [
-		"g++ -std=c++17 -O2 -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
+		"g++ -std=c++17 -O2 -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -I$PACKAGE_DIR/third_party/Vulkan-Headers/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
 	],
 	"lflags-linux": [
 		"-L$PACKAGE_DIR/libs",
