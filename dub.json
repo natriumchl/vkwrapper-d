@@ -42,5 +42,19 @@
 	],
 	"copyFiles-windows": [
 		"libs/*.dll"
+	],
+	"configurations": [
+		{
+			"name": "library",
+			"targetType": "library",
+			"excludedSourceFiles": [
+				"source/app.d"
+			]
+		},
+		{
+			"name": "demo",
+			"targetType": "executable",
+			"mainSourceFile": "source/app.d"
+		}
 	]
 }

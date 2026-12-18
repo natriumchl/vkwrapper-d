@@ -29,7 +29,6 @@ struct VkwCreateSwapchainReturn {
     VkExtent2D extent;
     VkImage[] images;
     VkImageView[] imageViews;
-    VkSemaphore[] renderCompleteSemaphores;
 }
 
 VkwCreateSwapchainReturn vkwCreateSwapchain(ref VkwSwapchainCreateInfo info) {
@@ -76,6 +75,11 @@ VkwCreateSwapchainReturn vkwCreateSwapchain(ref VkwSwapchainCreateInfo info) {
             surfaceCapabilities.minImageExtent.height,
             surfaceCapabilities.maxImageExtent.height
         );
+    }
+
+    if (ret.extent.width == 0 || ret.extent.height == 0) {
+        log!(LogTypes.Warn)("Swapchain extent is zero; window is likely minimized");
+        return ret;
     }
 
     uint imageCount = surfaceCapabilities.minImageCount + 1;
@@ -149,71 +153,22 @@ VkwCreateSwapchainReturn vkwCreateSwapchain(ref VkwSwapchainCreateInfo info) {
             return ret;
         }
     }
-
-
-    auto semPtr = cast(VkSemaphore*) malloc(VkSemaphore.sizeof * ret.images.length);
-    if (semPtr is null) {
-        foreach (view; ret.imageViews) vkDestroyImageView(info.device, view, null);
-        free(ret.imageViews.ptr);
-        free(ret.images.ptr);
-        vkDestroySwapchainKHR(info.device, ret.swapchain, null);
-        return ret;
-    }
-    ret.renderCompleteSemaphores = semPtr[0 .. ret.images.length];
-
-    VkSemaphoreCreateInfo semaphoreInfo = {
-        sType: VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
-    };
-
-    foreach (i; 0 .. ret.images.length) {
-        if (vkCreateSemaphore(info.device, &semaphoreInfo, null, &ret.renderCompleteSemaphores[i]) != VK_SUCCESS) {
-            log!(LogTypes.Error)("Error creating renderCompleteSemaphore");
-            foreach (j; 0 .. i) {
-                vkDestroySemaphore(info.device, ret.renderCompleteSemaphores[j], null);
-            }
-            free(ret.renderCompleteSemaphores.ptr);
-            foreach (view; ret.imageViews) vkDestroyImageView(info.device, view, null);
-            free(ret.imageViews.ptr);
-            free(ret.images.ptr);
-            vkDestroySwapchainKHR(info.device, ret.swapchain, null);
-            return ret;
-        }
-    }
-
-    VkImageCreateInfo depthCreateInfo = {
-        sType: VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        imageType: VK_IMAGE_TYPE_2D,
-        format: info.depthFormat,
-        extent: {
-            width: ret.extent.width,
-            height: ret.extent.height,
-            depth: 1,
-        },
-        mipLevels: 1,
-        arrayLayers: 1,
-        samples: VK_SAMPLE_COUNT_1_BIT,
-        tiling: VK_IMAGE_TILING_OPTIMAL,
-        usage: VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-        sharingMode: VK_SHARING_MODE_EXCLUSIVE,
-        initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-
     ret.success = true;
     return ret;
 }
 
 void vkwDestroySwapchain(VkDevice device, ref VkwCreateSwapchainReturn sc) {
-    if (sc.renderCompleteSemaphores.ptr !is null) {
-        foreach (sem; sc.renderCompleteSemaphores) {
-            vkDestroySemaphore(device, sem, null);
-        }
-        free(sc.renderCompleteSemaphores.ptr);
-        sc.renderCompleteSemaphores = null;
+    if (device is null) {
+        free(sc.imageViews.ptr);
+        free(sc.images.ptr);
+        sc = VkwCreateSwapchainReturn.init;
+        return;
     }
 
     if (sc.imageViews.ptr !is null) {
         foreach (view; sc.imageViews) {
-            vkDestroyImageView(device, view, null);
+            if (view !is VK_NULL_HANDLE)
+                vkDestroyImageView(device, view, null);
         }
         free(sc.imageViews.ptr);
         sc.imageViews = null;
@@ -228,4 +183,8 @@ void vkwDestroySwapchain(VkDevice device, ref VkwCreateSwapchainReturn sc) {
         vkDestroySwapchainKHR(device, sc.swapchain, null);
         sc.swapchain = VK_NULL_HANDLE;
     }
+
+    sc.success = false;
+    sc.imageFormat = VkFormat.init;
+    sc.extent = VkExtent2D.init;
 }

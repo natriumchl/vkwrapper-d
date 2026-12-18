@@ -4,18 +4,81 @@ import erupted.vulkan_lib_loader;
 import vkwrapper.duolib;
 
 import core.stdc.stdio;
+import bindbc.loader : LoadMsg;
 
 import vkwrapper.console;
+import vkwrapper.datatype;
 import vkwrapper.global;
 
 
+/// Load SDL3 (if needed) and initialize its video subsystem.
 bool vkwInitializeWindow() {
+    if (!isSDLLoaded()) {
+        LoadMsg loadResult = loadSDL();
+        if (loadResult != LoadMsg.success) {
+            log!(LogTypes.Error)("Failed to load SDL3 shared library");
+            return false;
+        }
+    }
+
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        log!(LogTypes.Error)(i"Failed to initialize SDL video: $(SDL_GetError())");
+        return false;
+    }
+
     return true;
+}
+
+void vkwShutdownWindow() {
+    if (isSDLLoaded()) {
+        SDL_Quit();
+    }
+}
+
+/// Create a Vulkan-capable SDL window after initializing SDL.
+SDL_Window* vkwCreateWindow(
+    const(char)* title = "Vk Wrapper Application",
+    int width = 1280,
+    int height = 720,
+    ulong flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE
+) {
+    if (!vkwInitializeWindow()) {
+        return null;
+    }
+
+    SDL_Window* window = SDL_CreateWindow(title, width, height, flags);
+    if (window is null) {
+        log!(LogTypes.Error)(i"Failed to create SDL window: $(SDL_GetError())");
+        return null;
+    }
+    return window;
+}
+
+void vkwDestroyWindow(SDL_Window* window) {
+    if (window !is null) {
+        SDL_DestroyWindow(window);
+    }
+}
+
+VkwRec2 vkwGetWindowSize(SDL_Window* window) {
+    VkwRec2 size;
+    if (window is null) return size;
+
+    int width = 0;
+    int height = 0;
+    if (SDL_GetWindowSizeInPixels(window, &width, &height) && width > 0 && height > 0) {
+        size.width = cast(uint) width;
+        size.height = cast(uint) height;
+    } else if (SDL_GetWindowSize(window, &width, &height) && width > 0 && height > 0) {
+        size.width = cast(uint) width;
+        size.height = cast(uint) height;
+    }
+    return size;
 }
 
 struct VkwAppInfo {
     const(char*) applicationName = "Vk Wrapper Application";
-    uint apiVersion;
+    uint apiVersion = VK_API_VERSION_1_4;
 }
 
 bool vkwCreateVkInstance(VkwAppInfo vkwAppInfo) {
@@ -32,6 +95,10 @@ bool vkwCreateVkInstance(VkwAppInfo vkwAppInfo) {
 
     uint extensionCount = 0;
     const(char*)* extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
+    if (extensions is null) {
+        log!(LogTypes.Error)(i"Failed to get SDL Vulkan instance extensions: $(SDL_GetError())");
+        return false;
+    }
     const(char*)[] requestedExtensions = [
         VK_EXT_DEBUG_UTILS_EXTENSION_NAME
     ];
@@ -61,7 +128,9 @@ bool vkwCreateVkInstance(VkwAppInfo vkwAppInfo) {
         ppEnabledExtensionNames: requestedExtensions.ptr
     };
 
-    if (vkCreateInstance(&instCreateInfo, null, &vkwVkInstance) != VK_SUCCESS) {
+    VkResult createResult = vkCreateInstance(&instCreateInfo, null, &vkwVkInstance);
+    if (createResult != VK_SUCCESS) {
+        log!(LogTypes.Error)("Failed to create Vulkan instance");
         return false;
     }
 
@@ -136,10 +205,10 @@ VkwFindGraphicsQueueReturn vkwFindGraphicsQueue(
 
     vkGetPhysicalDeviceQueueFamilyProperties2(passedPhysicalDevice, &queueFamilyCount, queueFamilyProperties.ptr);
 
-    foreach (uint cfi, const ref prop; queueFamilyProperties) {
+    foreach (size_t cfi, const ref prop; queueFamilyProperties) {
         VkBool32 hasPresentationSupport = VK_FALSE;
         VkResult res = vkGetPhysicalDeviceSurfaceSupportKHR(
-            passedPhysicalDevice, cfi, surface, &hasPresentationSupport);
+            passedPhysicalDevice, cast(uint) cfi, surface, &hasPresentationSupport);
 
         const ref properties = prop.queueFamilyProperties;
 
@@ -147,7 +216,7 @@ VkwFindGraphicsQueueReturn vkwFindGraphicsQueue(
             res == VK_SUCCESS &&
             hasPresentationSupport == VK_TRUE) {
             result.found = true;
-            result.queueFamilyIndex = cfi;
+            result.queueFamilyIndex = cast(uint) cfi;
             return result;
         }
     }
@@ -410,26 +479,21 @@ VkwInitializeVMAReturn vkwInitializeVMA(
 ) {
     VkwInitializeVMAReturn ret;
 
-    VmaAllocatorCreateInfo allocatorInfo;
-    allocatorInfo.flags = enableBufferDeviceAddress 
-        ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT 
+    VmaAllocatorCreateFlags flags = enableBufferDeviceAddress
+        ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT
         : 0;
-    allocatorInfo.physicalDevice = physicalDevice;
-    allocatorInfo.device = device;
-    allocatorInfo.instance = instance;
-    allocatorInfo.vulkanApiVersion = vulkanApiVersion;
 
-    VmaVulkanFunctions vkFunctions;
+    auto created = vkwCreateAllocator(
+        instance,
+        physicalDevice,
+        device,
+        vulkanApiVersion,
+        flags
+    );
 
-    allocatorInfo.pVulkanFunctions = &vkFunctions;
-
-    ret.result = vmaCreateAllocator(&allocatorInfo, &ret.allocator);
-    if (ret.result != VK_SUCCESS) {
-        printf("ERROR: Failed to create VMA allocator (VkResult: %d).\n", ret.result);
-        return ret;
-    }
-
-    ret.success = true;
+    ret.success = created.success;
+    ret.allocator = created.allocator;
+    ret.result = created.success ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
     return ret;
 }
 

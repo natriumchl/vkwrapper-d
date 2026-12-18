@@ -1,0 +1,1 @@
+Silly mostly AI generated Vulkan wrapper for D. Almost compatible with BetterC, but not quite.
