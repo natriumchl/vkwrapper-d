@@ -4,23 +4,14 @@ import erupted.vulkan_lib_loader;
 import vkwrapper.duolib;
 
 import core.stdc.stdio;
-import bindbc.loader : LoadMsg;
 
 import vkwrapper.console;
 import vkwrapper.datatype;
 import vkwrapper.global;
 
 
-/// Load SDL3 (if needed) and initialize its video subsystem.
+/// Initialize SDL3's video subsystem.
 bool vkwInitializeWindow() {
-    if (!isSDLLoaded()) {
-        LoadMsg loadResult = loadSDL();
-        if (loadResult != LoadMsg.success) {
-            log!(LogTypes.Error)("Failed to load SDL3 shared library");
-            return false;
-        }
-    }
-
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         log!(LogTypes.Error)(i"Failed to initialize SDL video: $(SDL_GetError())");
         return false;
@@ -30,9 +21,7 @@ bool vkwInitializeWindow() {
 }
 
 void vkwShutdownWindow() {
-    if (isSDLLoaded()) {
-        SDL_Quit();
-    }
+    SDL_Quit();
 }
 
 /// Create a Vulkan-capable SDL window after initializing SDL.
@@ -40,7 +29,7 @@ SDL_Window* vkwCreateWindow(
     const(char)* title = "Vk Wrapper Application",
     int width = 1280,
     int height = 720,
-    ulong flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE
+    SDL_WindowFlags flags = SDL_WindowFlags.SDL_WINDOW_VULKAN | SDL_WindowFlags.SDL_WINDOW_RESIZABLE
 ) {
     if (!vkwInitializeWindow()) {
         return null;

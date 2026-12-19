@@ -9,11 +9,11 @@
 	"dependencies": {
 		"bindbc-glslang": "~>0.1.0",
 		"erupted": "~>3.0.1",
-		"bindbc-sdl": "~>2.4.4"
+		"sdl-d": {
+			"repository": "git+https://github.com/Inochi2D/sdl-d.git",
+			"version": "6ae18e72a3178b8041419184277c32556e9b3780"
+		}
 	},
-	"versions": [
-		"SDL_3_4_2"
-	],
 	"preBuildCommands-linux": [
 		"g++ -std=c++17 -O2 -fPIC -I$PACKAGE_DIR/third_party/VulkanMemoryAllocator/include -I$PACKAGE_DIR/third_party/Vulkan-Headers/include -c $PACKAGE_DIR/source/vkwrapper/vma_impl.cpp -o $PACKAGE_DIR/vma_impl.o"
 	],

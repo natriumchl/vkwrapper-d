@@ -4,7 +4,10 @@
 		"bindbc-common": "1.0.5",
 		"bindbc-glslang": "0.1.0",
 		"bindbc-loader": "1.1.5",
-		"bindbc-sdl": "2.4.4",
-		"erupted": "3.0.1+v1.4.366"
+		"erupted": "3.0.1+v1.4.366",
+		"sdl-d": {
+			"version": "6ae18e72a3178b8041419184277c32556e9b3780",
+			"repository": "git+https://github.com/Inochi2D/sdl-d.git"
+		}
 	}
 }

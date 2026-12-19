@@ -68,9 +68,11 @@ int main() {
 
     while (running) {
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            if (event.type == SDL_EventType.SDL_EVENT_QUIT ||
+                event.type == SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
                 running = false;
-            } else if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+            } else if (event.type == SDL_EventType.SDL_EVENT_WINDOW_RESIZED ||
+                       event.type == SDL_EventType.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
                 needRecreateSwapchain = true;
             }
         }
